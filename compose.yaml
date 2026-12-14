@@ -1,0 +1,64 @@
+services:
+  mc:
+    image: itzg/minecraft-server:java25
+    container_name: mc
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    ports:
+      - "127.0.0.1:25565:25565"
+    environment:
+      EULA: "TRUE"
+      TYPE: "PAPER"
+      VERSION: "26.3"
+      INIT_MEMORY: "6G"
+      MAX_MEMORY: "6G"
+      USE_AIKAR_FLAGS: "true"
+      ONLINE_MODE: "false"
+      ENABLE_WHITELIST: "true"
+      ENFORCE_WHITELIST: "true"
+      VIEW_DISTANCE: "6"
+      SIMULATION_DISTANCE: "4"
+      RCON_PASSWORD: ${RCON_PASSWORD}
+    volumes:
+      - ./data:/data
+    mem_limit: 8g
+    memswap_limit: 8g
+
+  notifier:
+    image: python:3-alpine
+    restart: unless-stopped
+    depends_on: [mc]
+    volumes:
+      - ./data:/data:ro
+      - ./notifier:/app:ro
+    environment:
+      DISCORD_WEBHOOK: ${DISCORD_WEBHOOK}
+      MC_HOST: mc
+      BOT_NAME: "Mahesh Babu"
+    command: python -u /app/notify.py    
+
+  backup:
+    image: itzg/mc-backup
+    container_name: mc-backup
+    restart: unless-stopped
+    depends_on:
+      mc:
+        condition: service_healthy
+    environment:
+      RCON_HOST: mc
+      RCON_PASSWORD: ${RCON_PASSWORD}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      BACKUP_METHOD: rclone
+      RCLONE_REMOTE: gdrive
+      RCLONE_DEST_DIR: /mc-backups
+      INITIAL_DELAY: "2m"
+      BACKUP_INTERVAL: "3h"
+      PRUNE_BACKUPS_DAYS: "5"
+      POST_BACKUP_SCRIPT: sh /hooks/post-backup.sh
+      DISCORD_WEBHOOK: ${DISCORD_WEBHOOK}
+      EXCLUDES: "*.jar,cache,logs"
+    volumes:
+      - ./data:/data:ro
+      - ./rclone:/config/rclone
+      - ./notifier/post-backup.sh:/hooks/post-backup.sh:ro
